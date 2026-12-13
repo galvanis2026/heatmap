@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>히트맵 · BTC</title>
+<meta name="theme-color" content="#0b0d12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#0b0d12;--card:#141821;--line:#262a33;--ink:#e9ecf1;--dim:#8b93a1;--up:#22b573;--dn:#e5484d;--acc:#4c8dff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 -apple-system,"Segoe UI","Malgun Gothic",sans-serif;overflow:hidden}
+#bar{position:absolute;left:0;right:0;top:0;height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto}
+#bar b{font-size:14px}
+#bar .sep{width:1px;height:18px;background:var(--line);flex:none}
+#bar button{background:#1c212c;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 9px;font:inherit;cursor:pointer}
+#bar button.on{border-color:var(--acc);color:#fff;background:#1d2a45}
+#st{color:var(--dim);font-size:12px}
+#dot{width:8px;height:8px;border-radius:50%;background:#555;display:inline-block;flex:none}
+#dot.ok{background:var(--up)}#dot.bad{background:var(--dn)}
+#wrap{position:absolute;left:0;right:0;top:40px;bottom:0}
+canvas{position:absolute;left:0;top:0;touch-action:none}
+#tip{position:absolute;pointer-events:none;background:rgba(20,24,33,.94);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;display:none;white-space:nowrap;z-index:2}
+#legend{position:absolute;left:10px;bottom:28px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);pointer-events:none}
+#legend i{display:block;width:120px;height:8px;border-radius:4px}
+#set{position:absolute;right:80px;top:48px;width:340px;max-width:calc(100vw - 20px);max-height:calc(100% - 60px);overflow:auto;background:#1a1f2a;border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:none;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#set h3{margin:0 0 2px;font-size:15px}
+#set .sub{color:var(--dim);font-size:12px;margin-bottom:8px}
+#set .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+#set .row b{display:block;font-size:13px}
+#set .row small{color:var(--dim);font-size:11px}
+#set input{width:92px;background:#11151d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;text-align:right}
+#set .unit{color:var(--dim);font-size:11px;margin-left:4px;white-space:nowrap}
+#set .row>div:last-child{white-space:nowrap}
+#set .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#set .seg button{background:#11151d;color:var(--dim);border:0;padding:5px 12px;font:inherit;cursor:pointer}
+#set .seg button.on{background:#1d2a45;color:#fff}
+#set .foot{display:flex;justify-content:space-between;margin-top:10px}
+#set .foot button{background:#11151d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 12px;font:inherit;cursor:pointer}
+#set .chk{display:flex;align-items:center;gap:6px}
+#set .chk input{width:auto}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>히트맵</b><span id="dot"></span>
+  <span id="sym">BTC 무기한</span>
+  <span id="tfs"><button data-tf="1">1분</button> <button data-tf="5">5분</button> <button data-tf="15">15분</button> <button data-tf="60">1시간</button></span>
+  <span class="sep"></span>
+  <span id="exs"><button data-ex="all">합산</button> <button data-ex="okx">OKX</button> <button data-ex="bin">바이낸스</button></span>
+  <span class="sep"></span>
+  <button id="follow" class="on" title="최신 봉 따라가기">따라가기</button>
+  <button id="reset" title="화면 처음 상태로">맞춤</button>
+  <button id="gear" title="표시 설정">⚙ 설정</button>
+  <span class="sep"></span>
+  <span id="st">시작 중…</span>
+</div>
+<div id="wrap"><canvas id="cv"></canvas><div id="tip"></div>
+  <div id="legend"><span id="lgL">얇음</span><i id="lg"></i><span id="lgR">두꺼운 벽</span></div>
+  <div id="set">
+    <h3>표시 설정</h3>
+    <div class="sub">히트맵 색과 가격 칸이에요. 바꾸면 바로 차트에 반영돼요.</div>
+    <div class="row"><div><b>가격 칸 묶음</b><small>3이면 30달러씩 한 줄로 합쳐 보여줘요</small></div><div><input id="sG" type="number" min="1" max="20" step="1"><span class="unit">× 10달러</span></div></div>
+    <div class="row"><div><b>색 기준</b><small>자동은 화면 안 칸 중 큰 순서로 정해요</small></div><div class="seg"><button id="mD">직접</button><button id="mA">자동</button></div></div>
+    <div class="row" data-d><div><b>색칠 시작값</b><small>이 수량 이상인 칸부터 칠해요 (합산·OKX·바이낸스 따로 저장)</small></div><div><input id="sLo" type="number" min="0" step="1"><span class="unit">BTC</span></div></div>
+    <div class="row" data-d><div><b>가장 밝은 값</b><small>이 수량 이상은 노랑으로 보여줘요</small></div><div><input id="sHi" type="number" min="1" step="1"><span class="unit">BTC</span></div></div>
+    <div class="row"><div><b>지지·저항 자동 표시</b><small>최근 15분 동안 버틴 두꺼운 벽 — 현재가 위는 저항, 아래는 지지. 가장 밝은 값 이상이면 「벽」(노랑)</small></div><label class="chk"><input id="sLv" type="checkbox">보기</label></div>
+    <div class="row"><div><b>순롱 · 순숏 · 미결제약정 칸</b><small>OI 변화를 시장가 매수/매도 방향으로 나눠 누적 (OKX+바이낸스, 위에서 고른 거래소)</small></div><label class="chk"><input id="sFlow" type="checkbox">보기</label></div>
+    <div class="row"><div><b>누적 시작 시각</b><small>「전체」= 서버 기록 처음부터(4일치로 시작해 최대 14일까지 쌓임), 「화면」= 화면 왼쪽 끝부터</small></div><div class="seg" style="display:flex;gap:4px;align-items:center"><input id="sFa" type="datetime-local" style="width:150px;text-align:left"><button id="sFaA" style="padding:4px 6px">전체</button><button id="sFaX" style="padding:4px 6px">화면</button></div></div>
+    <div class="row"><div><b>오른쪽 호가 막대</b><small>지금 호가를 매도 빨강 · 매수 초록으로</small></div><label class="chk"><input id="sBook" type="checkbox">보기</label></div>
+    <div class="row"><div><b>거래량 프로필 · POC</b><small>왼쪽에 화면 구간 가격대별 거래량(초록 매수 · 빨강 매도), 가장 많이 거래된 가격 = POC 점선</small></div><label class="chk"><input id="sVp" type="checkbox">보기</label></div>
+    <div class="row" data-vp><div><b>· 프로필 막대</b><small>왼쪽 가격대별 거래량 막대</small></div><label class="chk"><input id="sVpb" type="checkbox">보기</label></div>
+    <div class="row" data-vp><div><b>· POC 선</b><small>색 · 굵기 · 모양. 끄면 선과 가격축 POC 상자가 같이 숨어요</small></div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><label class="chk"><input id="sVpl" type="checkbox">보기</label><input id="sPc" type="color" style="width:34px;height:26px;padding:0;border:1px solid #333;background:none"><select id="sPw"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select><select id="sPs"><option value="d">점선</option><option value="s">실선</option></select></div></div>
+    <div class="row"><div><b>큰 체결 원</b><small>끄면 캔들 위 동그라미가 안 보여요</small></div><label class="chk"><input id="sTr" type="checkbox">보기</label></div>
+    <div class="row"><div><b>큰 체결 기준</b><small>이 수량 이상 한 번에 체결되면 원으로 표시 (파랑 매수 · 분홍 매도)</small></div><div><input id="sBig" type="number" min="1" step="1"><span class="unit">BTC</span></div></div>
+    <div class="foot"><button id="sDef">기본값으로</button><button id="sClose">닫기</button></div>
+  </div>
+</div>
+<script>
+'use strict';
+// ───────── 고정 설정 ─────────
+const INST = 'BTC-USDT-SWAP', CT_VAL = 0.01;      // 계약 1개 = 0.01 BTC
+const API = 'https://www.okx.com', WS = 'wss://ws.okx.com:8443/ws/v5/public';
+const SRV = 'https://15-165-81-116.sslip.io';    // 서버 기록기 (OKX + 바이낸스 24시간)
+const POLL_MS = 3000;                               // 호가 받는 간격
+const KEEP_MS = 12 * 3600e3;                        // 보관: 12시간
+const RANGE_PCT = 0.025;                            // 현재가 ±2.5% 안의 호가만 저장
+const STEP = 10;                                    // 저장은 10달러 칸 (보여줄 때 묶음)
+const TFS = { 1: '1m', 5: '5m', 15: '15m', 60: '1H' };   // 봉 길이(분) → OKX bar
+const TF_SPAN = { 1: 1.5, 5: 3, 15: 9, 60: 12 };        // 봉 길이별 처음 화면 폭(시간)
+let BAR_MS = 300e3;                                 // 지금 봉 길이 (설정 S.tf)
+const GAP_MS = 5 * 60e3;                            // 이 시간까지는 직전 호가로 이어 칠함 (창이 뒤에 있을 때 대비)
+const AXIS_W = 96, AXIS_H = 22;
+const LV_MIN = 15;                                  // 지지·저항: 최근 15분 동안
+
+// 색 기준은 거래소 선택마다 따로 (12/8 15:30 재측정, 바이낸스 호가 ±2.5% 다 찬 뒤 최근 1시간 · $30 칸 상위 10% / 0.5%: 합산 347/585, 바이낸스 326/569, OKX 92/149 BTC)
+const DEF = { tf: 5, g: 3, mode: 'd', ex: 'all', th: { all: [350, 585], okx: [90, 150], bin: [325, 570] }, thv: 3, book: true, big: 10, lv: true, flow: true, fa: -1, vp: true, tr: true, vpb: true, vpl: true, pc: '#e6e6eb', pw: 1, ps: 'd' };
+let S = Object.assign({}, DEF);
+try { const o = JSON.parse(localStorage.getItem('hm.set') || '{}'); Object.assign(S, o); S.th = Object.assign({}, DEF.th, (o.thv === DEF.thv && o.th) || {}); S.thv = DEF.thv; } catch (e) {}
+if (!TFS[S.tf]) S.tf = 5;
+BAR_MS = S.tf * 60e3;
+const TH = () => S.th[S.ex] || DEF.th[S.ex];
+const saveS = () => { try { localStorage.setItem('hm.set', JSON.stringify(S)); } catch (e) {} };
+
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+// 색 테마: 보라 → 남색 → 청록 → 초록 → 노랑 (K-Wall 계열)
+const STOPS = [[0,[40,22,90]],[.22,[55,40,150]],[.42,[40,100,170]],[.6,[40,160,130]],[.78,[150,205,60]],[1,[255,235,60]]];
+const LUT = new Uint8ClampedArray(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const v = i / 255; let k = 0;
+  while (k < STOPS.length - 2 && v > STOPS[k + 1][0]) k++;
+  const [a, ca] = STOPS[k], [b, cb] = STOPS[k + 1], f = (v - a) / (b - a);
+  for (let j = 0; j < 3; j++) LUT[i * 3 + j] = ca[j] + (cb[j] - ca[j]) * f;
+}
+$('#lg').style.background = 'linear-gradient(90deg,' + STOPS.map(([p, c]) => `rgb(${c}) ${p * 100}%`).join(',') + ')';
+
+// ───────── 데이터 ─────────
+// snap = {t, step, lo(첫 칸 index), v: Float32Array(칸별 BTC)}
+let snaps = [], candles = [], trades = [];
+let lastPx = 0, lastBook = null;   // lastBook = {lo, b: Float32Array(매수), a: Float32Array(매도)} (10달러 칸)
+
+function bucketize(book) {
+  const mid = (+book.bids[0][0] + +book.asks[0][0]) / 2;
+  const lo = Math.floor(mid * (1 - RANGE_PCT) / STEP), hi = Math.ceil(mid * (1 + RANGE_PCT) / STEP);
+  const n = hi - lo + 1, b = new Float32Array(n), a = new Float32Array(n), v = new Float32Array(n);
+  for (const r of book.bids) { const i = Math.floor(+r[0] / STEP) - lo; if (i >= 0 && i < n) b[i] += +r[1] * CT_VAL; }
+  for (const r of book.asks) { const i = Math.floor(+r[0] / STEP) - lo; if (i >= 0 && i < n) a[i] += +r[1] * CT_VAL; }
+  for (let i = 0; i < n; i++) v[i] = b[i] + a[i];
+  return { lo, v, b, a, mid };
+}
+
+// 묶음 칸 (g × 10달러) — 스냅마다 한 번 계산해 둠
+function grouped(s, G) {
+  const gs = G * STEP;
+  if (s.step === gs) return { lo: s.lo, v: s.v };
+  if (s._g && s._g.G === G) return s._g;
+  const r = gs / s.step;
+  if (r < 1 || Math.abs(r - Math.round(r)) > 1e-9) return { lo: s.lo, v: s.v, st: s.step };
+  const lo = Math.floor(s.lo * s.step / gs), hi = Math.floor((s.lo + s.v.length - 1) * s.step / gs);
+  const v = new Float32Array(hi - lo + 1);
+  for (let k = 0; k < s.v.length; k++) v[Math.floor((s.lo + k) * s.step / gs) - lo] += s.v[k];
+  return (s._g = { G, lo, v });
+}
+
+async function getJSON(path) {
+  const r = await fetch(API + path, { cache: 'no-store' });
+  const j = await r.json();
+  if (j.code !== '0') throw new Error(j.msg || j.code);
+  return j.data;
+}
+
+let fullOK = true;
+async function pollBook() {
+  let d;
+  if (fullOK) { try { d = await getJSON(`/api/v5/market/books-full?instId=${INST}&sz=5000`); } catch (e) { fullOK = false; } }
+  if (!d) d = await getJSON(`/api/v5/market/books?instId=${INST}&sz=400`);
+  const book = d[0], t = +book.ts || Date.now();
+  const { lo, v, b, a, mid } = bucketize(book);
+  lastPx = mid; lastBook = { lo, b, a };
+  const s = { t, step: STEP, lo, v };
+  snaps.push(s);
+  const cut = Date.now() - KEEP_MS;
+  while (snaps.length && snaps[0].t < cut) snaps.shift();
+  while (trades.length && trades[0].t < cut) trades.shift();
+  dbPut('snaps', { t: s.t, step: s.step, lo: s.lo, v: s.v.buffer.slice(0) });
+}
+
+async function loadCandles(limit) {
+  const bar = TFS[S.tf], tf0 = S.tf;
+  let d = await getJSON(`/api/v5/market/candles?instId=${INST}&bar=${bar}&limit=${Math.min(limit, 300)}`);
+  // 1분봉은 12시간(720봉)을 채우려고 이전 봉을 더 받음
+  for (let k = 0; limit > 300 && d.length && d.length < limit && k < 5; k++) {
+    const old = await getJSON(`/api/v5/market/history-candles?instId=${INST}&bar=${bar}&limit=100&after=${d[d.length - 1][0]}`).catch(() => []);
+    if (!old.length) break; d = d.concat(old);
+  }
+  if (tf0 !== S.tf) return;   // 받는 사이 봉 길이가 바뀜
+  const rows = d.map(b => ({ t: +b[0], o: +b[1], h: +b[2], l: +b[3], c: +b[4] })).reverse();
+  if (limit > 10 || !candles.length) { candles = rows; return; }
+  for (const r of rows) {
+    const k = candles.findIndex(x => x.t === r.t);
+    if (k >= 0) candles[k] = r; else if (r.t > candles[candles.length - 1].t) candles.push(r);
+  }
+}
+
+// ───────── 체결 (웹소켓) ─────────
+// 큰 체결 후보는 1 BTC 이상만 저장 → 보여줄 때 설정 기준으로 거름
+const STORE_MIN = 1;
+let ws = null, wsOK = false, wsPing = null;
+function openWS() {
+  try { ws = new WebSocket(WS); } catch (e) { setTimeout(openWS, 5000); return; }
+  ws.onopen = () => {
+    wsOK = true;
+    ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'trades', instId: INST }] }));
+    clearInterval(wsPing); wsPing = setInterval(() => { try { ws.send('ping'); } catch (e) {} }, 25000);
+  };
+  ws.onmessage = e => {
+    if (e.data === 'pong') return;
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (!m.data) return;
+    for (const r of m.data) {
+      const q = +r.sz * CT_VAL;
+      if (q < STORE_MIN) continue;
+      const tr = { t: +r.ts, p: +r.px, q, s: r.side === 'buy' ? 1 : -1, id: r.tradeId };
+      trades.push(tr);
+      dbPut('trades', tr);
+    }
+  };
+  ws.onclose = () => { wsOK = false; clearInterval(wsPing); setTimeout(openWS, 3000); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+
+// ───────── 저장 (이 브라우저 안 IndexedDB) ─────────
+let db = null;
+function dbOpen() {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('heatmap-' + INST, 2);
+      rq.onupgradeneeded = () => {
+        const d = rq.result;
+        if (!d.objectStoreNames.contains('snaps')) d.createObjectStore('snaps', { keyPath: 't' });
+        if (!d.objectStoreNames.contains('trades')) d.createObjectStore('trades', { keyPath: 'id' });
+      };
+      rq.onsuccess = () => { db = rq.result; res(); };
+      rq.onerror = () => res();
+    } catch (e) { res(); }
+  });
+}
+function dbPut(store, o) { if (!db) return; try { db.transaction(store, 'readwrite').objectStore(store).put(o); } catch (e) {} }
+function dbLoad(store, map) {
+  return new Promise(res => {
+    if (!db) return res([]);
+    try {
+      const out = [], cut = Date.now() - KEEP_MS, st = db.transaction(store, 'readwrite').objectStore(store);
+      st.openCursor().onsuccess = e => {
+        const c = e.target.result;
+        if (!c) return res(out);
+        if (c.value.t < cut) c.delete(); else out.push(map(c.value));
+        c.continue();
+      };
+    } catch (e) { res([]); }
+  });
+}
+
+// ───────── 화면 상태 ─────────
+let view = { t1: Date.now() + 4 * BAR_MS, span: TF_SPAN[S.tf] * 3600e3, p0: 0, p1: 0, autoP: true };
+let follow = true;
+const rpad = () => S.book ? view.span * 0.2 : Math.min(4 * BAR_MS, view.span * 0.1);   // 호가 막대 자리만큼 오른쪽 여백
+
+function resize() {
+  const r = $('#wrap').getBoundingClientRect();
+  DPR = window.devicePixelRatio || 1; W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  draw();
+}
+const paneH = () => (S.flow !== false && srvMode) ? Math.round(H * 0.38) : 0;   // 아래 칸 세 개: 순롱 · 순숏 · 미결제약정
+const plotW = () => W - AXIS_W, plotH = () => H - AXIS_H - paneH(), axisY = () => H - AXIS_H;
+const tx = t => (t - (view.t1 - view.span)) / view.span * plotW();
+const xt = x => view.t1 - view.span + x / plotW() * view.span;
+const py = p => (view.p1 - p) / (view.p1 - view.p0) * plotH();
+const yp = y => view.p1 - y / plotH() * (view.p1 - view.p0);
+
+function autoPrice() {
+  const t0 = view.t1 - view.span;
+  let lo = Infinity, hi = -Infinity;
+  for (const c of candles) if (c.t + BAR_MS >= t0 && c.t <= view.t1) { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h); }
+  if (!isFinite(lo)) { if (!lastPx) return; lo = hi = lastPx; }
+  const pad = Math.max((hi - lo) * 0.25, lastPx * 0.002);
+  view.p0 = lo - pad; view.p1 = hi + pad;
+}
+
+// ───────── 그리기 ─────────
+function draw() {
+  if (!W) return;
+  if (follow) view.t1 = Date.now() + rpad();
+  if (view.autoP || !view.p1) autoPrice();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, 0, W, H);
+  if (!view.p1) return;
+  drawHeat();
+  drawGrid();
+  if (S.book) drawBook();
+  drawVP();
+  drawCandles();
+  drawTrades();
+  levels = (S.lv !== false) ? findLevels() : [];
+  drawLevelLines();
+  drawAxes();
+  drawFlow();
+}
+
+let normInfo = '';
+function drawHeat() {
+  const pw = Math.floor(plotW() * DPR), ph = Math.floor(plotH() * DPR);
+  if (pw <= 0 || ph <= 0 || !snaps.length) return;
+  const t0 = view.t1 - view.span, G = Math.max(1, Math.round(S.g));
+  let a = 0; while (a < snaps.length - 1 && snaps[a + 1].t < t0) a++;
+  const vis = [];
+  for (let i = a; i < snaps.length && snaps[i].t <= view.t1; i++) vis.push(snaps[i]);
+  if (!vis.length) return;
+  let lo, hi;
+  if (S.mode === 'd') { lo = +TH()[0] || 0; hi = Math.max(lo + 1, +TH()[1] || 1); }
+  else {   // 자동: 보이는 칸들 중 상위 15%부터 칠하고 상위 0.5%를 가장 밝게
+    const sample = [];
+    for (let i = 0; i < vis.length; i += Math.max(1, Math.floor(vis.length / 200))) {
+      const g = grouped(vis[i], G), gs = g.st || G * STEP;
+      const i0 = Math.max(0, Math.floor(view.p0 / gs) - g.lo), i1 = Math.min(g.v.length - 1, Math.ceil(view.p1 / gs) - g.lo);
+      for (let k = i0; k <= i1; k++) if (g.v[k] > 0) sample.push(g.v[k]);
+    }
+    if (!sample.length) return;
+    sample.sort((x, y) => x - y);
+    lo = sample[Math.floor(sample.length * 0.85)]; hi = Math.max(lo + 1e-6, sample[Math.floor(sample.length * 0.995)]);
+  }
+  normInfo = `${Math.round(lo)} · ${Math.round(hi)} BTC`; normLo = lo; normHi = hi;
+  const img = ctx.createImageData(pw, ph), D = img.data;
+  let si = 0;
+  const prices = view.p1 - view.p0;
+  for (let x = 0; x < pw; x++) {
+    const t = t0 + (x / DPR) / plotW() * view.span;
+    while (si < vis.length - 1 && vis[si + 1].t <= t) si++;
+    const s = vis[si];
+    if (s.t > t || t - s.t > GAP_MS) continue;
+    const g = grouped(s, G), gs = g.st || G * STEP;
+    for (let y = 0; y < ph; y++) {
+      const p = view.p1 - (y / ph) * prices, k = Math.floor(p / gs) - g.lo;
+      if (k < 0 || k >= g.v.length) continue;
+      const val = g.v[k];
+      if (!(val >= lo) || val <= 0) continue;
+      const f = Math.min(1, (val - lo) / (hi - lo));
+      const li = Math.round(f * 255) * 3, o = (y * pw + x) * 4;
+      D[o] = LUT[li]; D[o + 1] = LUT[li + 1]; D[o + 2] = LUT[li + 2]; D[o + 3] = 255;
+    }
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.putImageData(img, 0, 0);
+  ctx.restore();
+}
+
+// 오른쪽 호가 막대: 지금 호가를 묶음 칸으로, 매도 빨강 · 매수 초록
+function drawBook() {
+  if (!lastBook) return;
+  const G = Math.max(1, Math.round(S.g)), gs = G * STEP, n = lastBook.b.length;
+  const m = new Map();
+  for (let k = 0; k < n; k++) {
+    const gi = Math.floor((lastBook.lo + k) / G);
+    const e = m.get(gi) || { b: 0, a: 0 };
+    e.b += lastBook.b[k]; e.a += lastBook.a[k]; m.set(gi, e);
+  }
+  let mx = 0;
+  for (const [gi, e] of m) { const p = gi * gs; if (p + gs >= view.p0 && p <= view.p1) mx = Math.max(mx, e.b, e.a); }
+  if (!mx) return;
+  const maxW = plotW() * 0.17, rx = plotW();
+  for (const [gi, e] of m) {
+    const p = gi * gs;
+    if (p + gs < view.p0 || p > view.p1) continue;
+    const y1 = py(p + gs), y2 = py(p), h = Math.max(1, y2 - y1 - 1);
+    if (e.a > 0) { ctx.fillStyle = 'rgba(229,72,77,.75)'; const w = e.a / mx * maxW; ctx.fillRect(rx - w, y1, w, h); }
+    if (e.b > 0) { ctx.fillStyle = 'rgba(38,194,129,.75)'; const w = e.b / mx * maxW; ctx.fillRect(rx - w, y1, w, h); }
+  }
+}
+
+function niceStep(range, n) {
+  const raw = range / n, m = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const k of [1, 2, 2.5, 5, 10]) if (k * m >= raw) return k * m;
+  return 10 * m;
+}
+function timeStep() {
+  const per = view.span / Math.max(1, plotW() / 110);
+  for (const m of [5, 10, 15, 30, 60, 120, 240, 480, 720]) if (m * 60e3 >= per) return m * 60e3;
+  return 1440 * 60e3;
+}
+
+function drawGrid() {
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+  const ps = niceStep(view.p1 - view.p0, 8);
+  ctx.beginPath();
+  for (let p = Math.ceil(view.p0 / ps) * ps; p < view.p1; p += ps) { const y = Math.round(py(p)) + .5; ctx.moveTo(0, y); ctx.lineTo(plotW(), y); }
+  const ts = timeStep(), t0 = view.t1 - view.span;
+  for (let t = Math.ceil(t0 / ts) * ts; t < view.t1; t += ts) { const x = Math.round(tx(t)) + .5; ctx.moveTo(x, 0); ctx.lineTo(x, plotH()); }
+  ctx.stroke();
+}
+
+function drawCandles() {
+  const bw = plotW() * BAR_MS / view.span, w = Math.max(1, bw * 0.7);
+  const t0 = view.t1 - view.span;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW(), plotH()); ctx.clip();
+  for (const c of candles) {
+    if (c.t + BAR_MS < t0 || c.t > view.t1) continue;
+    const x = tx(c.t + BAR_MS / 2), up = c.c >= c.o;
+    ctx.strokeStyle = ctx.fillStyle = up ? '#26c281' : '#ef5350';
+    ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, py(c.h)); ctx.lineTo(Math.round(x) + .5, py(c.l)); ctx.stroke();
+    const y1 = py(Math.max(c.o, c.c)), y2 = py(Math.min(c.o, c.c));
+    ctx.fillRect(x - w / 2, y1, w, Math.max(1, y2 - y1));
+  }
+  if (candles.length) {
+    const c = candles[candles.length - 1], y = Math.round(py(c.c)) + .5;
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW(), y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+// ───────── 거래량 프로필 · POC ─────────
+// 화면에 보이는 구간의 5분봉마다 (서버 흐름) 시장가 매수·매도량을 그 봉의 고가~저가 칸에 고르게 나눠 쌓음.
+// 선택한 거래소(합산/OKX/바이낸스) 기준. 가장 많이 쌓인 칸 = 거래량 POC
+let vpPOC = null;
+function calcVP() {
+  vpPOC = null;
+  if (S.vp === false || !flow.length || !candles.length) return null;
+  const G = Math.max(1, Math.round(S.g)), gs = G * STEP, t0 = view.t1 - view.span;
+  const m = new Map(), F = 300e3;
+  const add = (c, b, sl) => {
+    const k0 = Math.floor(c.l / gs), k1 = Math.floor(c.h / gs), n = k1 - k0 + 1;
+    for (let k = k0; k <= k1; k++) { const e = m.get(k) || { b: 0, s: 0 }; e.b += b / n; e.s += sl / n; m.set(k, e); }
+  };
+  // 5분 흐름 하나를 그 5분과 겹치는 봉(1분봉이면 5개, 5분 이상이면 1개)에 나눠 줌
+  let ci = 0;
+  for (const r of flow) {
+    if (r.t + F < t0 || r.t > view.t1) continue;
+    while (ci < candles.length && candles[ci].t + BAR_MS <= r.t) ci++;
+    const cs = [];
+    for (let i = ci; i < candles.length && candles[i].t < r.t + F; i++) cs.push(candles[i]);
+    if (!cs.length) continue;
+    for (const c of cs) add(c, (r.b || 0) / cs.length, (r.s || 0) / cs.length);
+  }
+  if (!m.size) return null;
+  let best = null, mx = 0;
+  for (const [k, e] of m) { const v = e.b + e.s; if (v > mx) { mx = v; best = k; } }
+  vpPOC = { p: best * gs + gs / 2, p0: best * gs, v: mx };
+  return { m, mx, gs };
+}
+function drawVP() {
+  const r = calcVP(); if (!r) return;
+  const maxW = plotW() * 0.16;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW(), plotH()); ctx.clip();
+  if (S.vpb !== false) for (const [k, e] of r.m) {
+    const p = k * r.gs; if (p + r.gs < view.p0 || p > view.p1) continue;
+    const y1 = py(p + r.gs), h = Math.max(1, py(p) - y1 - 0.5);
+    const wb = e.b / r.mx * maxW, ws = e.s / r.mx * maxW;
+    ctx.fillStyle = 'rgba(38,194,129,.38)'; ctx.fillRect(0, y1, wb, h);
+    ctx.fillStyle = 'rgba(229,72,77,.38)'; ctx.fillRect(wb, y1, ws, h);
+  }
+  if (S.vpl !== false) {
+    const lw = +S.pw || 1, y = Math.round(py(vpPOC.p)) + (lw % 2 ? .5 : 0);
+    ctx.globalAlpha = .85; ctx.strokeStyle = S.pc || '#e6e6eb'; ctx.lineWidth = lw;
+    ctx.setLineDash(S.ps === 's' ? [] : [4 + lw * 2, 4 + lw]);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW(), y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = S.pc || '#e6e6eb'; ctx.fillText('거래량 POC', (S.vpb !== false ? maxW : 0) + 6, y - 2 - lw / 2);
+    ctx.globalAlpha = 1; ctx.lineWidth = 1;
+  }
+  ctx.restore();
+}
+function drawPOCTag() {
+  if (!vpPOC || S.vpl === false) return;
+  const y = py(vpPOC.p); if (y < 8 || y > plotH() - 8) return;
+  ctx.fillStyle = S.pc || '#c9ccd3'; ctx.fillRect(plotW() + 1, y - 9, AXIS_W - 1, 18);
+  const hx = (S.pc || '#c9ccd3').replace('#', ''), lum = (parseInt(hx.slice(0, 2), 16) * .299 + parseInt(hx.slice(2, 4), 16) * .587 + parseInt(hx.slice(4, 6), 16) * .114);
+  ctx.fillStyle = lum > 140 ? '#0b0d12' : '#ffffff'; ctx.font = 'bold 11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif'; ctx.textBaseline = 'middle';
+  ctx.fillText('POC ' + fmtP(vpPOC.p0 + Math.max(1, Math.round(S.g)) * STEP / 2), plotW() + 5, y);
+  ctx.font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+}
+
+// 큰 체결: 같은 봉·같은 방향은 크기 순으로 그림 (작은 게 위로 안 덮이게)
+let tradeHits = [];
+function drawTrades() {
+  tradeHits = [];
+  if (S.tr === false) return;
+  const t0 = view.t1 - view.span, min = +S.big || 10;
+  const vis = trades.filter(r => trOK(r) && r.q >= min && r.t >= t0 && r.t <= view.t1 && r.p >= view.p0 && r.p <= view.p1);
+  if (!vis.length) return;
+  vis.sort((a, b) => b.q - a.q);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW(), plotH()); ctx.clip();
+  for (const r of vis) {
+    const x = tx(r.t), y = py(r.p), rad = Math.min(22, 4 + Math.sqrt(r.q / min) * 4);
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fillStyle = r.s > 0 ? '#3d9cf0' : '#f0609e'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke();
+    tradeHits.push({ x, y, rad, r });
+  }
+  ctx.restore();
+}
+
+const fmtP = p => p >= 1000 ? p.toLocaleString('en-US', { maximumFractionDigits: 0 }) : p.toFixed(2);
+const pad2 = n => String(n).padStart(2, '0');
+const fmtT = t => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+const fmtTs = t => { const d = new Date(t); return fmtT(t) + ':' + pad2(d.getSeconds()); };
+
+// ───────── 지지·저항 자동 찾기 ─────────
+// 최근 15분 스냅에서 시작값 이상으로 70% 넘게 버틴 칸 중, 지금도 시작값 이상인 칸을 고름.
+// 현재가 위 = 저항, 아래 = 지지. 지금 수량이 가장 밝은 값 이상이면 「벽」. 위아래 각각 수량 큰 2개, 붙어 있는 칸은 하나로.
+let levels = [];
+function findLevels() {
+  if (!snaps.length || !candles.length) return [];
+  const G = Math.max(1, Math.round(S.g)), gs = G * STEP, now = snaps[snaps.length - 1].t;
+  const win = [];
+  for (let i = snaps.length - 1; i >= 0 && snaps[i].t >= now - LV_MIN * 60e3; i--) win.push(grouped(snaps[i], G));
+  if (win.length < 3) return [];
+  const [lo, hi] = S.mode === 'd' ? TH() : [normLo || 0, normHi || 1];
+  if (!(lo > 0)) return [];
+  const cur = win[0], px = candles[candles.length - 1].c, cnt = new Map();
+  for (const g of win) for (let k = 0; k < g.v.length; k++) if (g.v[k] >= lo) { const key = g.lo + k; cnt.set(key, (cnt.get(key) || 0) + 1); }
+  const cand = [];
+  for (let k = 0; k < cur.v.length; k++) {
+    const key = cur.lo + k, v = cur.v[k], keep = (cnt.get(key) || 0) / win.length;
+    if (v < lo || keep < 0.7) continue;
+    const p0 = key * gs, mid = p0 + gs / 2;
+    if (p0 <= px && px < p0 + gs) continue;   // 현재가가 걸친 칸은 제외
+    cand.push({ key, p: mid, p0, v, keep, up: mid > px, wall: v >= hi });
+  }
+  const out = [];
+  for (const up of [true, false]) {
+    const side = cand.filter(c => c.up === up).sort((a, b) => b.v - a.v), pick = [];
+    for (const c of side) { if (pick.every(x => Math.abs(x.key - c.key) > 2)) pick.push(c); if (pick.length >= 2) break; }
+    out.push(...pick);
+  }
+  return out;
+}
+let normLo = 0, normHi = 0;
+const lvName = l => (l.up ? '저항' : '지지') + (l.wall ? '·벽' : '');
+function drawLevelLines() {
+  if (!levels.length) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW(), plotH()); ctx.clip();
+  for (const l of levels) {
+    const y = Math.round(py(l.p)) + .5;
+    ctx.strokeStyle = l.wall ? 'rgba(255,224,70,.85)' : 'rgba(255,255,255,.45)';
+    ctx.setLineDash(l.wall ? [2, 4] : [5, 4]); ctx.lineWidth = l.wall ? 1.5 : 1;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW(), y); ctx.stroke();
+  }
+  ctx.restore(); ctx.setLineDash([]); ctx.lineWidth = 1;
+}
+function drawLevelTags() {
+  // 가격축 위에 라벨 상자. 현재가 상자·서로 겹치면 살짝 밀어냄
+  const taken = [];
+  if (vpPOC && S.vpl !== false) taken.push(py(vpPOC.p));
+  if (candles.length) taken.push(py(candles[candles.length - 1].c));
+  const tags = levels.map(l => ({ l, y: py(l.p) })).filter(t => t.y > 8 && t.y < plotH() - 8).sort((a, b) => a.y - b.y);
+  for (const t of tags) {
+    let y = t.y;
+    for (let it = 0; it < 6; it++) { const hit = taken.find(z => Math.abs(z - y) < 19); if (!hit) break; y = hit + (y >= hit ? 19 : -19); }
+    taken.push(y);
+    const w = AXIS_W - 4, x = plotW() + 2;
+    ctx.fillStyle = '#141821'; ctx.fillRect(x, y - 9, w, 18);
+    ctx.strokeStyle = t.l.wall ? '#ffe046' : 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x + .5, y - 8.5, w - 1, 17, 4) : ctx.rect(x + .5, y - 8.5, w - 1, 17); ctx.stroke();
+    ctx.fillStyle = t.l.wall ? '#ffe046' : '#e9ecf1'; ctx.font = 'bold 11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+    ctx.fillText(`${lvName(t.l)} ${fmtP(t.l.p)}`, x + 5, y + .5);
+  }
+  ctx.lineWidth = 1; ctx.font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+}
+
+function drawAxes() {
+  ctx.fillStyle = '#141821';
+  ctx.fillRect(plotW(), 0, AXIS_W, H); ctx.fillRect(0, axisY(), W, AXIS_H);
+  ctx.strokeStyle = '#262a33'; ctx.beginPath();
+  ctx.moveTo(plotW() + .5, 0); ctx.lineTo(plotW() + .5, plotH()); ctx.moveTo(0, axisY() + .5); ctx.lineTo(W, axisY() + .5); ctx.stroke();
+  ctx.fillStyle = '#8b93a1'; ctx.font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif'; ctx.textBaseline = 'middle';
+  const ps = niceStep(view.p1 - view.p0, 8);
+  for (let p = Math.ceil(view.p0 / ps) * ps; p < view.p1; p += ps) ctx.fillText(fmtP(p), plotW() + 6, py(p));
+  const ts = timeStep(), t0 = view.t1 - view.span;
+  ctx.textAlign = 'center';
+  for (let t = Math.ceil(t0 / ts) * ts; t < view.t1; t += ts) ctx.fillText(fmtT(t), tx(t), axisY() + AXIS_H / 2);
+  ctx.textAlign = 'left';
+  if (candles.length) {
+    const c = candles[candles.length - 1], y = py(c.c);
+    ctx.fillStyle = c.c >= c.o ? '#26c281' : '#ef5350';
+    ctx.fillRect(plotW() + 1, y - 9, AXIS_W - 1, 18);
+    ctx.fillStyle = '#fff'; ctx.fillText(fmtP(c.c), plotW() + 6, y);
+  }
+  drawPOCTag();
+  if (levels.length) drawLevelTags();
+  if (mouse.in && mouse.x < plotW() && mouse.y < plotH()) {
+    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(mouse.x + .5, 0); ctx.lineTo(mouse.x + .5, plotH()); ctx.moveTo(0, mouse.y + .5); ctx.lineTo(plotW(), mouse.y + .5); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#2a3142'; ctx.fillRect(plotW() + 1, mouse.y - 9, AXIS_W - 1, 18);
+    ctx.fillStyle = '#fff'; ctx.fillText(fmtP(yp(mouse.y)), plotW() + 6, mouse.y);
+  }
+  $('#lgL').textContent = S.mode === 'd' ? `${TH()[0]} BTC` : '얇음';
+  $('#lgR').textContent = S.mode === 'd' ? `${TH()[1]} BTC↑` : '두꺼운 벽';
+}
+
+// ───────── 마우스·터치 ─────────
+const mouse = { in: false, x: 0, y: 0 };
+const tip = $('#tip');
+function wallAt(x, y) {
+  const t = xt(x), p = yp(y), G = Math.max(1, Math.round(S.g));
+  let s = null;
+  for (let i = snaps.length - 1; i >= 0; i--) if (snaps[i].t <= t) { s = snaps[i]; break; }
+  if (!s || t - s.t > GAP_MS) return null;
+  const g = grouped(s, G), gs = g.st || G * STEP, k = Math.floor(p / gs) - g.lo;
+  return { p0: (g.lo + k) * gs, st: gs, v: (k >= 0 && k < g.v.length) ? g.v[k] : 0, t: s.t };
+}
+function showTip() {
+  if (mouse.in && mouse.x < plotW() && mouse.y > plotH() && mouse.y < axisY() && flowPts.length) {
+    const t = xt(mouse.x); let b = null;
+    for (const q of flowPts) if (q.t <= t) b = q;
+    if (b) {
+      tip.innerHTML = `${fmtT(b.t)}–${fmtT(b.t + FB())} · <b style="color:#26c281">순롱 ${sgn(b.L)}</b> · <b style="color:#ef5350">순숏 ${sgn(b.S)}</b> · 이 봉 OI ${sgn(b.dOI)} · 시장가 매수−매도 ${sgn(b.d)} BTC` + (b.oi ? ` · OI ${fmtK(b.oi)} BTC` : '');
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.max(4, Math.min(mouse.x + 14, plotW() - tw - 4)) + 'px';
+      tip.style.top = Math.max(4, mouse.y - 30) + 'px';
+      return;
+    }
+  }
+  if (!mouse.in || mouse.x > plotW() || mouse.y > plotH()) { tip.style.display = 'none'; return; }
+  let html = '';
+  const hit = tradeHits.find(h => (h.x - mouse.x) ** 2 + (h.y - mouse.y) ** 2 <= (h.rad + 2) ** 2);
+  if (hit) {
+    const r = hit.r;
+    html = `<b style="color:${r.s > 0 ? '#5fb0ff' : '#ff7ab3'}">큰 체결 ${r.s > 0 ? '매수' : '매도'} ${r.q.toFixed(2)} BTC</b> · ${fmtP(r.p)} · ${fmtTs(r.t)} · ${r.ex === 'b' ? '바이낸스' : 'OKX'}`;
+  } else if (levels.some(l => Math.abs(py(l.p) - mouse.y) <= 5)) {
+    const l = levels.find(l => Math.abs(py(l.p) - mouse.y) <= 5);
+    html = `<b style="color:${l.wall ? '#ffe046' : '#fff'}">${lvName(l)} ${fmtP(l.p0)}–${fmtP(l.p0 + Math.max(1, Math.round(S.g)) * STEP)}</b> · 지금 ${l.v.toFixed(0)} BTC · 최근 ${LV_MIN}분 중 ${Math.round(l.keep * 100)}% 버팀`;
+  } else {
+    const w = wallAt(mouse.x, mouse.y);
+    if (!w) { tip.style.display = 'none'; return; }
+    html = `${fmtP(w.p0)}–${fmtP(w.p0 + w.st)} · <b>${w.v.toFixed(1)} BTC</b> · ${fmtT(w.t)}`;
+  }
+  tip.innerHTML = html; tip.style.display = 'block';
+  const tw = tip.offsetWidth;
+  tip.style.left = Math.max(4, Math.min(mouse.x + 14, plotW() - tw - 4)) + 'px';
+  tip.style.top = Math.max(4, mouse.y - 30) + 'px';
+}
+
+let drag = null;
+const pts = new Map(); let pinch = null;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  if (pts.size === 1) drag = { x: e.offsetX, y: e.offsetY, t1: view.t1, p0: view.p0, p1: view.p1, onAxis: e.offsetX > plotW() };
+  else { drag = null; pinch = pinchStart(); }
+});
+cv.addEventListener('pointermove', e => {
+  mouse.in = true; mouse.x = e.offsetX; mouse.y = e.offsetY;
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  if (pinch && pts.size === 2) pinchMove();
+  else if (drag) {
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (drag.onAxis) {   // 가격축 드래그 = 세로 확대/축소
+      const mid = (drag.p0 + drag.p1) / 2, half = (drag.p1 - drag.p0) / 2 * Math.exp(dy / 150);
+      view.p0 = mid - half; view.p1 = mid + half; view.autoP = false;
+    } else {
+      view.t1 = drag.t1 - dx / plotW() * view.span;
+      if (Math.abs(dy) > 3 || !view.autoP) {
+        const dp = dy / plotH() * (drag.p1 - drag.p0);
+        view.p0 = drag.p0 + dp; view.p1 = drag.p1 + dp; view.autoP = false;
+      }
+      if (Math.abs(dx) > 2) setFollow(false);
+    }
+  }
+  draw(); showTip();
+});
+const endPtr = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointerleave', () => { mouse.in = false; tip.style.display = 'none'; draw(); });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = Math.exp(e.deltaY * 0.0015);
+  if (e.offsetX > plotW() || e.shiftKey) {   // 가격축 위 또는 Shift = 세로 확대
+    const p = yp(e.offsetY);
+    view.p0 = p - (p - view.p0) * f; view.p1 = p + (view.p1 - p) * f; view.autoP = false;
+  } else {
+    const t = xt(e.offsetX), ns = Math.min(KEEP_MS * 2, Math.max(15 * 60e3, view.span * f));
+    view.t1 = t + (view.t1 - t) * ns / view.span; view.span = ns;
+    if (follow) view.t1 = Date.now() + rpad();
+  }
+  draw(); showTip();
+}, { passive: false });
+// 더블클릭: 가격축 위 = 가격 눈금만 자동으로 (트레이딩뷰처럼), 차트 안 = 화면 전체 처음 상태로
+function dblAt(x) { if (x > plotW()) { view.autoP = true; draw(); } else resetView(); }
+cv.addEventListener('dblclick', e => dblAt(e.offsetX));
+let lastTap = null;   // 터치는 dblclick이 잘 안 와서 두 번 탭을 직접 잼
+cv.addEventListener('pointerup', e => {
+  if (e.pointerType !== 'touch') return;
+  const now = Date.now();
+  if (lastTap && now - lastTap.t < 350 && Math.abs(e.offsetX - lastTap.x) < 30 && Math.abs(e.offsetY - lastTap.y) < 30) { lastTap = null; dblAt(e.offsetX); }
+  else lastTap = { t: now, x: e.offsetX, y: e.offsetY };
+});
+
+function pinchStart() {
+  const [a, b] = [...pts.values()];
+  return { d: Math.abs(a.x - b.x), span: view.span, cx: (a.x + b.x) / 2, t1: view.t1 };
+}
+function pinchMove() {
+  const [a, b] = [...pts.values()], d = Math.max(20, Math.abs(a.x - b.x));
+  const ns = Math.min(KEEP_MS * 2, Math.max(15 * 60e3, pinch.span * pinch.d / d));
+  const tc = pinch.t1 - pinch.span + pinch.cx / plotW() * pinch.span;
+  view.span = ns; view.t1 = tc + (1 - pinch.cx / plotW()) * ns;
+  setFollow(false);
+}
+
+function setFollow(v) { follow = v; $('#follow').classList.toggle('on', v); }
+function resetView() { view.span = TF_SPAN[S.tf] * 3600e3; view.autoP = true; setFollow(true); draw(); }
+$('#follow').onclick = () => { setFollow(!follow); view.autoP = true; draw(); };
+$('#reset').onclick = resetView;
+
+// ───────── 순롱·순숏 · OI (서버 /hm/flow, 5분 단위) ─────────
+// 봉마다 OI 변화(ΔOI)를 시장가 매수−매도(델타) 방향으로 나눔:
+//  OI↑ + 매수 우위 = 롱 진입(순롱↑) / OI↑ + 매도 우위 = 숏 진입(순숏↑)
+//  OI↓ + 매수 우위 = 숏 청산(순숏↓) / OI↓ + 매도 우위 = 롱 청산(순롱↓)
+// 화면 왼쪽 끝 시각부터 0에서 누적 (K-Wall의 「기간 시작 시각부터」와 같은 뜻)
+const FLOW_BAR = 300e3;   // 서버 기록 단위(5분)
+const FB = () => Math.max(BAR_MS, FLOW_BAR);   // 화면 칸 단위: 15분·1시간이면 5분 기록을 묶음
+let flow = [], flowLive = null, flowPts = [];
+const sgn = v => (v > 0 ? '+' : '') + Math.round(v).toLocaleString('en-US');
+const fmtK = v => v >= 1000 ? (v / 1000).toFixed(1) + 'K' : Math.round(v) + '';
+function mergeFlow(rows) {
+  const m = new Map(flow.map(r => [r.t, r]));
+  for (const [t, oi, b, s] of rows) m.set(t, { t, oi, b, s });
+  flow = [...m.values()].sort((a, b) => a.t - b.t);
+  const cut = Date.now() - 15 * 86400e3;
+  while (flow.length && flow[0].t < cut) flow.shift();
+}
+async function loadFlow(full) {
+  const since = full ? Date.now() - 15 * 86400e3 : Date.now() - 40 * 60e3;
+  const j = await srvGet(`/hm/flow?since=${since}&ex=${S.ex}`);
+  if (full) flow = [];
+  mergeFlow(j.rows); flowLive = j.live_oi;
+}
+function flowStart() {   // 누적 시작 시각: 설정한 시각, 없으면 화면 왼쪽 끝
+  const fa = +S.fa || 0;
+  if (fa < 0) return flow.length ? flow[0].t : 0;   // 전체 기록부터
+  return fa > 0 ? fa : view.t1 - view.span;
+}
+function aggFlow() {   // 5분 기록을 봉 길이(FB)로 묶기: OI는 칸 처음 값, 매수·매도는 합
+  const fb = FB(); if (fb === FLOW_BAR) return flow;
+  const out = []; let cur = null;
+  for (const r of flow) {
+    const t = Math.floor(r.t / fb) * fb;
+    if (!cur || cur.t !== t) { cur = { t, oi: r.oi, b: 0, s: 0 }; out.push(cur); }
+    cur.b += r.b || 0; cur.s += r.s || 0; if (cur.oi == null) cur.oi = r.oi;
+  }
+  return out;
+}
+function calcFlow() {
+  flowPts = [];
+  const st = flowStart(), fl = aggFlow(), fb = FB();
+  let i = fl.findIndex(r => r.t >= st);
+  if (i < 0) return;
+  let L = 0, Sx = 0;
+  for (; i < fl.length; i++) {
+    const r = fl[i], nx = fl[i + 1];
+    let o2 = nx && nx.t === r.t + fb ? nx.oi : (i === fl.length - 1 ? flowLive : null);
+    const dOI = (r.oi != null && o2 != null) ? o2 - r.oi : 0, d = (r.b || 0) - (r.s || 0);
+    if (dOI > 0) { if (d >= 0) L += dOI; else Sx += dOI; }
+    else if (dOI < 0) { if (d >= 0) Sx += dOI; else L += dOI; }
+    flowPts.push({ t: r.t, L, S: Sx, dOI, d, oi: o2 != null ? o2 : r.oi });
+  }
+}
+const fmtSK = v => (v < 0 ? '-' : '') + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(2) + 'K' : Math.round(Math.abs(v)) + '');
+const fmtD = t => { const d = new Date(t); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${fmtT(t)}`; };
+function valTag(y, text, bg, top, bot, fg) {
+  y = Math.max(top + 9, Math.min(bot - 9, y));
+  ctx.fillStyle = bg; ctx.fillRect(plotW() + 1, y - 9, AXIS_W - 1, 18);
+  ctx.fillStyle = fg || '#0b0d12'; ctx.font = 'bold 11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+  ctx.fillText(text, plotW() + 6, y);
+  ctx.font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+}
+// 칸 하나: 계단식 선, 오르면 초록 · 내리면 빨강 (K-Wall과 같은 모양). 보라 한 색(OI)은 col 지정
+function drawPane(y0, h, title, key, col, valFmt, tagBg) {
+  const font = '11px -apple-system,"Segoe UI","Malgun Gothic",sans-serif';
+  ctx.strokeStyle = '#262a33'; ctx.beginPath(); ctx.moveTo(0, y0 + .5); ctx.lineTo(W, y0 + .5); ctx.stroke();
+  const t0 = view.t1 - view.span;
+  const vis = flowPts.filter(q => q.t + FB() >= t0 && q.t <= view.t1 && q[key] != null);
+  ctx.font = font; ctx.textBaseline = 'middle';
+  let tx0 = 8;
+  const seg = (txt, c) => { ctx.fillStyle = c; ctx.fillText(txt, tx0, y0 + 12); tx0 += ctx.measureText(txt).width + 6; };
+  for (const [txt, c] of title) seg(txt, c);
+  if (!vis.length) { ctx.fillStyle = '#5c6370'; ctx.fillText(flow.length ? '이 구간 기록 없음' : '불러오는 중…', 8, y0 + 32); return; }
+  let mn = Infinity, mx = -Infinity;
+  for (const q of vis) { mn = Math.min(mn, q[key]); mx = Math.max(mx, q[key]); }
+  const pad = Math.max(1, (mx - mn) * 0.1), A0 = mn - pad, A1 = mx + pad, top = y0 + 24, hh = h - 30;
+  const y = v => top + (A1 - v) / (A1 - A0) * hh;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y0 + 1, plotW(), h - 1); ctx.clip();
+  ctx.lineWidth = 1.6;
+  let px = null, pv = null;
+  for (const q of vis) {
+    const x1 = tx(q.t + FB()), v = q[key];
+    if (px === null) { px = tx(q.t); pv = v; continue; }
+    ctx.strokeStyle = col || (v > pv ? '#26c281' : v < pv ? '#ef5350' : '#8b93a1');
+    ctx.beginPath(); ctx.moveTo(px, y(pv)); ctx.lineTo(px, y(v)); ctx.lineTo(x1, y(v)); ctx.stroke();
+    px = x1; pv = v;
+  }
+  ctx.restore(); ctx.lineWidth = 1;
+  // 가격축: 위·아래 값, 지금 값 상자
+  ctx.fillStyle = '#8b93a1';
+  ctx.fillText(valFmt(mx), plotW() + 6, top + 4); ctx.fillText(valFmt(mn), plotW() + 6, top + hh - 2);
+  const last = vis[vis.length - 1][key];
+  valTag(y(last), valFmt(last), tagBg, y0, y0 + h);
+}
+function drawFlow() {
+  const ph = paneH();
+  $('#legend').style.bottom = (AXIS_H + 6 + ph) + 'px';
+  if (!ph) { flowPts = []; return; }
+  calcFlow();
+  const y0 = plotH(), h1 = Math.round(ph * 0.35), h2 = Math.round(ph * 0.35), h3 = ph - h1 - h2;
+  ctx.save();
+  ctx.fillStyle = '#0b0d12'; ctx.fillRect(0, y0, plotW(), ph);
+  ctx.fillStyle = '#141821'; ctx.fillRect(plotW(), y0, AXIS_W, ph);
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.beginPath();
+  const ts = timeStep(), t0 = view.t1 - view.span;
+  for (let t = Math.ceil(t0 / ts) * ts; t < view.t1; t += ts) { const x = Math.round(tx(t)) + .5; ctx.moveTo(x, y0); ctx.lineTo(x, axisY()); }
+  ctx.stroke();
+  const st = flow.length ? Math.max(flowStart(), flow[0].t) : flowStart();
+  const from = `누적(${fmtD(st)}부터)`, last = flowPts[flowPts.length - 1];
+  drawPane(y0, h1, [['순롱', '#e9ecf1'], [from, '#8b93a1'], [last ? fmtSK(last.L) : '', '#26c281'], ['BTC', '#8b93a1']], 'L', null, fmtSK, '#26c281');
+  drawPane(y0 + h1, h2, [['순숏', '#e9ecf1'], [from, '#8b93a1'], [last ? fmtSK(last.S) : '', '#ef5350'], ['BTC', '#8b93a1']], 'S', null, fmtSK, '#26c281');
+  const ch = last ? last.dOI : 0;
+  drawPane(y0 + h1 + h2, h3, [['미결제약정', '#e9ecf1'], [last && last.oi ? fmtSK(last.oi) : '', '#b58cff'], ['변화', '#26c281'], [(ch >= 0 ? '' : '') + ch.toFixed(2), ch >= 0 ? '#26c281' : '#ef5350'], ['BTC', '#8b93a1']], 'oi', '#b58cff', fmtSK, '#b58cff');
+  if (mouse.in && mouse.x < plotW()) {
+    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(mouse.x + .5, y0); ctx.lineTo(mouse.x + .5, axisY()); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+// ───────── 표시 설정 창 ─────────
+const setEl = $('#set');
+function fillSet() {
+  $('#sG').value = S.g; $('#sLo').value = TH()[0]; $('#sHi').value = TH()[1]; $('#sBook').checked = !!S.book; $('#sLv').checked = S.lv !== false; $('#sFlow').checked = S.flow !== false; $('#sFa').value = (+S.fa > 0) ? new Date(+S.fa - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : ''; if (typeof faMark === 'function') faMark(); $('#sBig').value = S.big; $('#sVp').checked = S.vp !== false; $('#sVpb').checked = S.vpb !== false; $('#sVpl').checked = S.vpl !== false; $('#sPc').value = S.pc || '#e6e6eb'; $('#sPw').value = String(S.pw || 1); $('#sPs').value = S.ps || 'd'; setEl.querySelectorAll('[data-vp]').forEach(r => r.style.opacity = S.vp === false ? .4 : 1); $('#sTr').checked = S.tr !== false;
+  $('#mD').classList.toggle('on', S.mode === 'd'); $('#mA').classList.toggle('on', S.mode === 'a');
+  setEl.querySelectorAll('[data-d]').forEach(r => r.style.opacity = S.mode === 'd' ? 1 : .4);
+}
+$('#gear').onclick = () => { setEl.style.display = setEl.style.display === 'block' ? 'none' : 'block'; fillSet(); };
+$('#sClose').onclick = () => setEl.style.display = 'none';
+$('#sDef').onclick = () => { S = Object.assign({}, DEF); saveS(); fillSet(); draw(); };
+$('#mD').onclick = () => { S.mode = 'd'; saveS(); fillSet(); draw(); };
+$('#mA').onclick = () => { S.mode = 'a'; saveS(); fillSet(); draw(); };
+const num = (id, k, min) => $(id).addEventListener('input', e => { const v = +e.target.value; if (isFinite(v) && v >= min) { S[k] = v; saveS(); draw(); } });
+num('#sG', 'g', 1); num('#sBig', 'big', 1);
+$('#sVp').onchange = e => { S.vp = e.target.checked; saveS(); fillSet(); draw(); };
+$('#sVpb').onchange = e => { S.vpb = e.target.checked; saveS(); draw(); };
+$('#sVpl').onchange = e => { S.vpl = e.target.checked; saveS(); draw(); };
+$('#sPc').oninput = e => { S.pc = e.target.value; saveS(); draw(); };
+$('#sPw').onchange = e => { S.pw = +e.target.value || 1; saveS(); draw(); };
+$('#sPs').onchange = e => { S.ps = e.target.value; saveS(); draw(); };
+$('#sTr').onchange = e => { S.tr = e.target.checked; saveS(); draw(); };
+const thNum = (id, k) => $(id).addEventListener('input', e => { const v = +e.target.value; if (isFinite(v) && v >= 0) { S.th[S.ex] = TH().slice(); S.th[S.ex][k] = v; saveS(); draw(); } });
+thNum('#sLo', 0); thNum('#sHi', 1);
+$('#sLv').onchange = e => { S.lv = e.target.checked; saveS(); draw(); };
+$('#sFlow').onchange = e => { S.flow = e.target.checked; saveS(); resize(); };
+$('#sFa').onchange = e => { const v = e.target.value ? new Date(e.target.value).getTime() : 0; S.fa = isFinite(v) ? v : 0; saveS(); draw(); };
+$('#sFaX').onclick = () => { S.fa = 0; saveS(); fillSet(); draw(); };
+$('#sFaA').onclick = () => { S.fa = -1; saveS(); fillSet(); draw(); };
+const faMark = () => { $('#sFaA').classList.toggle('on', +S.fa < 0); $('#sFaX').classList.toggle('on', !(+S.fa)); };
+$('#sBook').onchange = e => { S.book = e.target.checked; saveS(); if (follow) view.t1 = Date.now() + rpad(); draw(); };
+
+// ───────── 상태 표시 ─────────
+let okAt = 0, errMsg = '';
+function renderStatus() {
+  const n = snaps.length, from = n ? fmtT(snaps[0].t) : '-';
+  const ok = Date.now() - okAt < POLL_MS * 4;
+  $('#dot').className = ok ? 'ok' : (okAt ? 'bad' : '');
+  const nb = trades.filter(r => trOK(r) && r.q >= (+S.big || 5)).length;
+  $('#st').textContent = (errMsg ? '⚠ ' + errMsg + ' · ' : '') + (srvMode ? '서버 ' : '이 창 ') + (n ? `기록 ${from}부터` : '기록 시작 전') +
+    ` · 큰 체결 ${nb}` + (srvMode ? (srvInfo ? ' · ' + srvInfo : '') : (wsOK ? '' : ' · 체결 연결 중') + (fullOK ? '' : ' · 400호가 모드')) +
+    (normInfo && S.mode === 'a' ? ` · 자동 ${normInfo}` : '');
+}
+
+// ───────── 서버 기록 ─────────
+let srvMode = false, srvInfo = '', lastSrvT = 0, lastTrT = 0;
+const trOK = r => S.ex === 'all' || (r.ex || 'o') === (S.ex === 'bin' ? 'b' : 'o');
+async function srvGet(p) {
+  const r = await fetch(SRV + p, { cache: 'no-store' });
+  if (!r.ok) throw new Error('서버 ' + r.status);
+  return r.json();
+}
+function dec16(b64) {
+  const bin = atob(b64), n = bin.length >> 1, v = new Float32Array(n);
+  for (let i = 0; i < n; i++) v[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) / 10;
+  return v;
+}
+const decRows = rows => rows.map(([t, lo, b64]) => ({ t, step: STEP, lo, v: dec16(b64) }));
+const decTr = r => ({ t: r[0], p: r[1], q: r[2], s: r[3], ex: r[4] });
+async function srvLoadAll() {
+  const now = Date.now();
+  const [sn, tr] = await Promise.all([srvGet(`/hm/snaps?since=${now - KEEP_MS}&res=15&ex=${S.ex}`), srvGet(`/hm/trades?since=${now - KEEP_MS}&min=2`)]);
+  snaps = decRows(sn.rows); trades = tr.rows.map(decTr);
+  loadFlow(true).then(draw).catch(() => {});
+  lastSrvT = snaps.length ? snaps[snaps.length - 1].t : now - 60e3;
+  lastTrT = trades.length ? trades[trades.length - 1].t : now - 60e3;
+}
+let flowK = 0;
+async function srvTick() {
+  if (++flowK % 6 === 0) loadFlow(false).catch(() => {});
+  const [sn, tr, bk, stt] = await Promise.all([
+    srvGet(`/hm/snaps?since=${lastSrvT}&ex=${S.ex}`), srvGet(`/hm/trades?since=${lastTrT}&min=2`),
+    S.book ? srvGet(`/hm/book?ex=${S.ex}`).catch(() => null) : null, srvGet('/hm/status').catch(() => null)]);
+  for (const r of decRows(sn.rows)) { snaps.push(r); lastSrvT = r.t; }
+  for (const r of tr.rows) { trades.push(decTr(r)); lastTrT = r[0]; }
+  if (bk) { lastBook = { lo: bk.lo, b: dec16(bk.b), a: dec16(bk.a) }; lastPx = bk.mid; }
+  if (stt) srvInfo = `바이낸스 호가 ${stt.bin_synced ? stt.bin_levels.toLocaleString() + '개' : '연결 중'}`;
+  const cut = Date.now() - KEEP_MS;
+  while (snaps.length && snaps[0].t < cut) snaps.shift();
+  while (trades.length && trades[0].t < cut) trades.shift();
+}
+function markTf() { document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === S.tf)); }
+document.querySelectorAll('#tfs button').forEach(b => b.onclick = async () => {
+  const tf = +b.dataset.tf; if (tf === S.tf) return;
+  S.tf = tf; BAR_MS = tf * 60e3; saveS(); markTf();
+  candles = []; resetView();
+  try { await loadCandles(Math.ceil(KEEP_MS / BAR_MS) + 5); errMsg = ''; } catch (e) { errMsg = '봉 받기 실패: ' + e.message; }
+  renderStatus(); draw();
+});
+function markEx() { document.querySelectorAll('#exs button').forEach(b => b.classList.toggle('on', b.dataset.ex === S.ex)); }
+document.querySelectorAll('#exs button').forEach(b => b.onclick = async () => {
+  if (!srvMode && b.dataset.ex !== 'okx') { errMsg = '서버에 연결돼야 합산·바이낸스를 볼 수 있어요'; renderStatus(); return; }
+  S.ex = b.dataset.ex; saveS(); markEx(); fillSet();
+  if (srvMode) { try { await srvLoadAll(); await srvTick(); } catch (e) { errMsg = e.message; } }
+  renderStatus(); draw();
+});
+
+// ───────── 시작 ─────────
+async function tick() {
+  if (srvMode) {
+    try { await Promise.all([srvTick(), loadCandles(3)]); okAt = Date.now(); errMsg = ''; }
+    catch (e) { errMsg = '서버 받기 실패: ' + e.message; }
+    renderStatus(); draw(); showTip(); return;
+  }
+  try {
+    await Promise.all([pollBook(), loadCandles(3)]);
+    okAt = Date.now(); errMsg = '';
+  } catch (e) { errMsg = '시세 받기 실패: ' + e.message; }
+  renderStatus(); draw(); showTip();
+}
+
+(async () => {
+  window.addEventListener('resize', resize);
+  resize();
+  markEx(); markTf();
+  try { await srvGet('/hm/status'); srvMode = true; } catch (e) { srvMode = false; }
+  if (srvMode) {
+    try { await srvLoadAll(); } catch (e) { errMsg = e.message; }
+  } else {   // 서버가 안 되면 이 창에서 OKX만 직접 받음
+    S.ex = 'okx'; markEx();
+    await dbOpen();
+    snaps = (await dbLoad('snaps', r => ({ t: r.t, step: r.step, lo: r.lo, v: new Float32Array(r.v) }))).sort((a, b) => a.t - b.t);
+    trades = (await dbLoad('trades', r => r)).sort((a, b) => a.t - b.t);
+    openWS();
+  }
+  try { await loadCandles(Math.ceil(KEEP_MS / BAR_MS) + 5); } catch (e) { errMsg = '봉 받기 실패: ' + e.message; }
+  draw(); renderStatus();
+  await tick();
+  setInterval(tick, srvMode ? 5000 : POLL_MS);
+  setInterval(() => { draw(); }, 1000);
+  setInterval(() => loadCandles(Math.ceil(KEEP_MS / BAR_MS) + 5).catch(() => {}), 10 * 60e3);
+})();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
