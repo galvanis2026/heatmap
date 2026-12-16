@@ -14,6 +14,6 @@
 <!-- (12/17) 설치 앱 껍데기: 화면은 qty-calc/heatmap/ 한 곳에서만 고침 → 여기선 그 페이지를 그대로 보여 줌 (같은 사이트라 설정·기록도 같이 씀).
      예전엔 이 파일에 12/13 사본이 들어 있어서 그 뒤 고친 것이 설치 앱에 안 나왔음 -->
 <iframe id="f" src="../qty-calc/heatmap/" title="히트맵" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
-<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});</script>
 </body>
 </html>
